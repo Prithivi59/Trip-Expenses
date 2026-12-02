@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e" id="metaThemeColor">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Trip Expenses">
+<meta name="description" content="Offline-ready trip expense tracker with budgets, charts, group splitting, multi-trip management, and CSV/JSON export.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34'%3E%E2%9C%88%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%230f766e'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='92'%3E%E2%9C%88%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<title>Trip Expenses</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <h1>✈️ Trip Expenses</h1>
+    </div>
+    <div class="trip-select-wrap">
+      <select id="tripSwitcher" aria-label="Active trip"></select>
+      <button class="icon-btn" id="newTripQuick" title="New trip" aria-label="New trip">＋</button>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="themeBtn" title="Switch theme" aria-label="Switch theme">🌓</button>
+    </div>
+  </header>
+
+  <section class="card hero" aria-label="Trip summary">
+    <div class="hero-top">
+      <div>
+        <div class="muted" id="heroMeta">Total spent</div>
+        <div class="big" id="total">₹0</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+        <button type="button" class="badge sync-badge" id="syncStatus" title="Sync settings">📱 Local only</button>
+        <span class="badge" id="tripDatesBadge" style="display:none"></span>
+      </div>
+    </div>
+    <div class="prog"><div id="pbar" style="width:0%"></div></div>
+    <div class="muted" id="left">Set a budget to track what’s left</div>
+
+    <div class="stats-grid" id="heroStats">
+      <div class="stat-box"><div class="k">Expenses</div><div class="v" id="statCount">0</div></div>
+      <div class="stat-box"><div class="k">Daily avg</div><div class="v" id="statDailyAvg">₹0</div></div>
+      <div class="stat-box"><div class="k">Top category</div><div class="v" id="statTopCat">—</div></div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button class="tab-btn active" role="tab" aria-selected="true" data-tab="expenses">🧾 Expenses</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="insights">📊 Insights</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="split">🤝 Split</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="trips">⚙️ Trips</button>
+  </nav>
+
+  <!-- TAB 1: EXPENSES -->
+  <div class="tab-panel active" id="tab-expenses">
+    <div class="card">
+      <div class="edit-banner" id="editBanner" style="display:none">
+        <span>✏️ Editing expense</span>
+        <button class="btn-secondary btn-sm" id="cancelEdit">Cancel</button>
+      </div>
+      <div class="row">
+        <div>
+          <label for="amt">Amount (<span id="amtCurr">₹</span>)</label>
+          <input id="amt" type="number" step="any" min="0" inputmode="decimal" placeholder="0">
+        </div>
+        <div>
+          <label for="cat">Category</label>
+          <div style="display:flex;gap:6px">
+            <select id="cat"></select>
+            <button class="btn-secondary btn-sm" id="openCatModal" title="Add custom category" aria-label="Add custom category" style="flex-shrink:0">＋</button>
+          </div>
+        </div>
+      </div>
+      <div class="row mt8">
+        <div><label for="note">Note</label><input id="note" placeholder="Lunch, taxi, tickets…"></div>
+        <div><label for="date">Date</label><input id="date" type="date"></div>
+      </div>
+
+      <div id="splitFields" style="display:none" class="mt8">
+        <div class="row">
+          <div>
+            <label for="paidBy">Paid by</label>
+            <select id="paidBy"></select>
+          </div>
+          <div>
+            <label>Split among</label>
+            <div class="chips" id="splitChips" style="padding-top:4px"></div>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="add">Add expense</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Expenses <span class="muted" id="filteredCount"></span></span>
+        <select id="sortOrder" aria-label="Sort expenses" style="width:auto;min-height:36px;padding:4px 8px;font-size:16px">
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+          <option value="high">Highest ₹</option>
+          <option value="low">Lowest ₹</option>
+        </select>
+      </div>
+      <div class="row">
+        <input id="searchInput" type="search" placeholder="Search note, category, payer…">
+      </div>
+      <div class="chips-scroll mt8" id="filterChips"></div>
+      <div id="list" class="mt8"><div class="empty-state">No expenses yet.</div></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: INSIGHTS -->
+  <div class="tab-panel" id="tab-insights">
+    <div class="card">
+      <div class="card-title"><span>Category share</span><span class="muted" id="insightsTotal"></span></div>
+      <div id="donutArea"><div class="empty-state">Add expenses to view category breakdown.</div></div>
+      <div id="bk" class="mt10"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Daily spending</span><span class="muted" id="dailyAvgLabel"></span></div>
+      <div id="dailyChart" class="bar-chart"><div class="empty-state">No dated expenses yet.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Highlights</span></div>
+      <div class="stats-grid" style="margin-top:0;padding-top:0;border-top:0">
+        <div class="stat-box"><div class="k">Biggest</div><div class="v" id="hlMax">—</div></div>
+        <div class="stat-box"><div class="k">Avg / item</div><div class="v" id="hlAvg">—</div></div>
+        <div class="stat-box"><div class="k">Days active</div><div class="v" id="hlDays">0</div></div>
+      </div>
+      <div class="muted mt10" id="budgetPaceNote"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: SPLIT -->
+  <div class="tab-panel" id="tab-split">
+    <div class="card">
+      <div class="card-title"><span>Travelers</span><span class="muted" id="memberCount">1 person</span></div>
+      <div style="display:flex;gap:8px">
+        <input id="newMemberName" placeholder="Add traveler name (e.g. Riya)" autocapitalize="words" enterkeyhint="done">
+        <button class="btn-secondary" id="addMemberBtn" style="flex-shrink:0">Add</button>
+      </div>
+      <div class="member-edit-list mt10" id="memberList"></div>
+      <div class="muted mt8">Tap any name to edit it. Add 2 or more travelers to pick who paid &amp; split expenses.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Balances</span></div>
+      <div id="balancesList"><div class="empty-state">Add travelers and expenses to see balances.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Suggested settlements</span>
+        <button class="btn-secondary btn-sm" id="copySettleBtn" style="display:none">Copy</button>
+      </div>
+      <div id="settlementsList"><div class="empty-state">All settled up!</div></div>
+    </div>
+  </div>
+
+  <!-- TAB 4: TRIPS & DATA -->
+  <div class="tab-panel" id="tab-trips">
+    <div class="card">
+      <div class="card-title"><span>Current trip settings</span></div>
+      <div class="row">
+        <div><label for="tripNameInput">Trip name</label><input id="tripNameInput" placeholder="e.g. Goa trip"></div>
+        <div><label for="tripBudgetInput">Budget</label><input id="tripBudgetInput" type="number" step="any" min="0" inputmode="decimal" placeholder="20000"></div>
+      </div>
+      <div class="row mt8">
+        <div><label for="tripCurrency">Currency</label><select id="tripCurrency"></select></div>
+        <div><label for="tripStart">Start date</label><input id="tripStart" type="date"></div>
+        <div><label for="tripEnd">End date</label><input id="tripEnd" type="date"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>All trips</span>
+        <button class="btn-secondary btn-sm" id="newTripBtn">＋ New trip</button>
+      </div>
+      <div id="tripsList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Custom categories</span></div>
+      <div id="catManagerList" class="chips"></div>
+      <div class="row mt10">
+        <input id="customCatIcon" placeholder="Emoji (e.g. ☕)" style="max-width:110px" maxlength="4">
+        <input id="customCatName" placeholder="Category name (e.g. Coffee)">
+        <button class="btn-secondary" id="addCustomCatBtn" style="flex:0 0 auto">Add</button>
+      </div>
+    </div>
+
+    <div class="card" id="cloudSyncCard">
+      <div class="card-title">
+        <span>☁️ Cloud Sync (Travel / Any Wi-Fi)</span>
+        <span class="muted" id="syncModeLabel">Not set</span>
+      </div>
+      <div>
+        <label for="syncDbUrl">Firebase Realtime Database URL</label>
+        <input id="syncDbUrl" type="url" placeholder="https://your-app-default-rtdb.firebaseio.com" autocapitalize="none" autocomplete="off">
+      </div>
+      <div class="row mt8">
+        <div>
+          <label for="syncRoom">Trip group code</label>
+          <input id="syncRoom" placeholder="e.g. goa-2026" autocapitalize="none" autocomplete="off">
+        </div>
+        <div style="flex:0 0 auto;display:flex;align-items:flex-end">
+          <button type="button" class="btn-secondary" id="genSyncRoom">🎲 New code</button>
+        </div>
+      </div>
+      <div class="tools-grid mt10">
+        <button type="button" class="btn-secondary" id="saveSyncCfg">✅ Connect &amp; Sync</button>
+        <button type="button" class="btn-secondary" id="copySyncLink">🔗 Copy invite link</button>
+      </div>
+      <button type="button" class="btn-danger mt8" id="clearSyncCfg" style="width:100%;display:none">Disconnect Cloud Sync</button>
+      <details class="mt10 muted" style="font-size:12px">
+        <summary style="cursor:pointer;font-weight:600">How to get a free Firebase URL (2 mins, no PC needed)</summary>
+        <ol style="margin:8px 0 0;padding-left:18px;line-height:1.5">
+          <li>Go to <b>console.firebase.google.com</b> → Create project → Build → <b>Realtime Database</b> → Create Database (start in test mode).</li>
+          <li>Copy the Database URL (ends with <code>.firebaseio.com</code> or <code>.firebasedatabase.app</code>) and paste it above.</li>
+          <li>Tap <b>Connect &amp; Sync</b>, then tap <b>Copy invite link</b> and send it to other phones on WhatsApp.</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Export, backup &amp; reset</span></div>
+      <div class="tools-grid">
+        <button class="btn-secondary" id="expSummary">📋 Copy summary</button>
+        <button class="btn-secondary" id="expCsv">📄 Export CSV</button>
+        <button class="btn-secondary" id="expJson">💾 Backup JSON</button>
+        <button class="btn-secondary" id="impJsonBtn">📥 Restore JSON</button>
+      </div>
+      <input type="file" id="impJsonFile" accept="application/json,.json" hidden>
+      <button class="btn-danger mt10" style="width:100%" id="clrTrip">Clear current trip expenses</button>
+    </div>
+
+    <p class="muted" style="text-align:center">Saved locally on this device · Works offline</p>
+  </div>
+</div>
+
+<!-- Quick Custom Category Modal -->
+<div class="modal-backdrop" id="catModal" role="dialog" aria-modal="true" aria-labelledby="catModalTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="catModalTitle">Add custom category</h2>
+      <button class="icon-btn" id="closeCatModal" aria-label="Close">✕</button>
+    </div>
+    <div class="row">
+      <div style="max-width:96px"><label for="modalCatIcon">Emoji</label><input id="modalCatIcon" value="✨" maxlength="4"></div>
+      <div><label for="modalCatName">Name</label><input id="modalCatName" placeholder="e.g. Souvenirs"></div>
+    </div>
+    <button class="btn-primary" id="saveModalCat">Save category</button>
+  </div>
+</div>
+
+<!-- New Trip Modal -->
+<div class="modal-backdrop" id="tripModal" role="dialog" aria-modal="true" aria-labelledby="tripModalTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="tripModalTitle">Create new trip</h2>
+      <button class="icon-btn" id="closeTripModal" aria-label="Close">✕</button>
+    </div>
+    <div><label for="newTripName">Trip name</label><input id="newTripName" placeholder="e.g. Manali Winter Trip" autocapitalize="words" enterkeyhint="next"></div>
+    <div class="row mt8">
+      <div><label for="newTripBudget">Budget</label><input id="newTripBudget" type="number" step="any" min="0" inputmode="decimal" placeholder="25000"></div>
+      <div><label for="newTripCurr">Currency</label><select id="newTripCurr"></select></div>
+    </div>
+    <div class="row mt8">
+      <div><label for="newTripStart">Start date</label><input id="newTripStart" type="date"></div>
+      <div><label for="newTripEnd">End date</label><input id="newTripEnd" type="date"></div>
+    </div>
+    <div class="mt8">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+        <label style="margin:0">Travelers (edit names below)</label>
+        <button type="button" class="btn-secondary btn-sm" id="addNewTripMemberBtn">＋ Add person</button>
+      </div>
+      <div class="chips" id="newTripHeadPresets">
+        <button type="button" class="chip" data-head-preset="1">Solo (1)</button>
+        <button type="button" class="chip" data-head-preset="2">2 people</button>
+        <button type="button" class="chip" data-head-preset="3">3 people</button>
+        <button type="button" class="chip" data-head-preset="4">4 people</button>
+      </div>
+      <div class="member-edit-list mt8" id="newTripMemberList"></div>
+    </div>
+    <button class="btn-primary" id="createTripConfirm">Create trip</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="toastAction" style="display:none"></button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
